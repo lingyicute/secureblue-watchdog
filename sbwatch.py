@@ -6171,15 +6171,20 @@ def cmd_check(args):
             seen_pds.add(pd)
             uniq.append(r)
         if uniq:
+            # --scan can stop short of the last look: the count is then a floor
+            reached = len(hist) < args.scan or any(
+                (r.get("platform_digest") or r["digest"]) == state_dig
+                or "" < _image_order(r.get("image") or r) <= seen_ord for r in hist)
+            floor_en, floor_zh = ("", "") if reached else ("at least ", "至少 ")
             res["notes"].append(T(
-                f"this image is not the only new one: {len(uniq)} build(s) were pushed after "
+                f"this image is not the only new one: {floor_en}{len(uniq)} build(s) were pushed after "
                 f"the build you last looked at ({ts_short(seen)}) — "
                 + ", ".join(ts_short(r["created"]) for r in uniq)
                 + " (UTC). Tags like `20260910` or `<sha>-44` are mutable and only point at "
                   "the newest build of a day, so the comparison below is by digest: your last "
                   "image -> current image, i.e. the full delta of skipping them all.",
                 f"这不是唯一的新镜像：在你上次查看的构建（{ts_short(seen)}）"
-                f"之后还推送了 {len(uniq)} 次构建 —— "
+                f"之后还推送了{floor_zh or ' '}{len(uniq)} 次构建 —— "
                 + "，".join(ts_short(r["created"]) for r in uniq)
                 + " (UTC)。`20260910`、`<sha>-44` 之类的标签是可变的，只指向当天最新构建，"
                   "因此下方对比按 digest 进行：你的上一版镜像 -> 当前镜像，"

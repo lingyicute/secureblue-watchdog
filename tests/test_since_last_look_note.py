@@ -25,6 +25,10 @@ def _resolve(reg, ref, light=False):
 
 
 def _history(reg, scan=12, days=7, to="latest", warn=None, cur=None):
+    return _history_rows()
+
+
+def _history_rows():
     return [{"digest": i["index_digest"], "platform_digest": i["digest"],
              "created": i["created"],
              "version": i["annotations"]["org.opencontainers.image.version"]}
@@ -59,6 +63,15 @@ class TestSinceLastLookNote(unittest.TestCase):
         md = self._report()
         self.assertIn(NOTE_EN + ": 1 build(s)", md)
         self.assertIn(NOTE_ZH, md)
+
+    def test_a_scan_that_stops_short_of_the_last_look_gives_a_floor(self):
+        md = self._report("--scan", "2")
+        self.assertNotIn("at least", md)          # the last look is among the rows
+        with patch(__name__ + "._history",
+                   side_effect=lambda *a, **k: _history_rows()[:2]):
+            md = self._report("--scan", "2")
+        self.assertIn(NOTE_EN + ": at least 1 build(s)", md)
+        self.assertIn("之后还推送了至少 1 次构建", md)
 
     def test_an_explicit_baseline_is_not_called_your_last_image(self):
         md = self._report("--a", IMAGES[1]["digest"])
