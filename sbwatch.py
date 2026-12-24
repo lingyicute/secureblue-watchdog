@@ -4992,7 +4992,11 @@ def cmd_history(args):
     oldest = rows[-1]
     print("\n  every image is addressable by its (immutable) digest, e.g. / "
           "每个镜像都可以用其（不可变的）digest 定位，例如：")
-    print(f"    sbwatch.py diff sha256:{oldest['digest'].split(':')[1]} {snap or args.to}")
+    # `diff` defaults to another image / architecture than the one listed here
+    opts = "" if args.image == DEFAULT_IMAGE else f" --image {args.image}"
+    if args.arch != "amd64":
+        opts += f" --arch {args.arch}"
+    print(f"    sbwatch.py diff{opts} sha256:{oldest['digest'].split(':')[1]} {snap or args.to}")
     print(T("  (named tags are mutable - prefer digests when you want a specific build)",
             "  （命名标签可变——想指定某次构建时请优先使用 digest）"))
     return 0
