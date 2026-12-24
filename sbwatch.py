@@ -760,6 +760,13 @@ class _SameHostAuthRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_SameHostAuthRedirect)
 
 
+def _is_transient(e: Exception) -> bool:
+    """True when a later attempt at the same request may well succeed."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code == 429 or e.code >= 500
+    return isinstance(e, (OSError, http.client.HTTPException))
+
+
 class Registry:
     def __init__(self, ref: str, arch: str = "amd64", timeout: int = 90):
         self.arch = arch
@@ -832,6 +839,7 @@ class Registry:
         if self._tok is not None:
             return self._tok or None
         tok = None
+        transient = False      # an outage is no answer: ask again next time
         try:
             req = urllib.request.Request(f"https://{self.host}/v2/")
             with _OPENER.open(req, timeout=self.timeout):
@@ -848,7 +856,8 @@ class Registry:
                       f"- continuing unauthenticated",
                       f"  ！{self.host}/v2/ 返回 {e.code} 且没有 Bearer challenge"
                       f"——将以未认证方式继续"))
-                self._tok = ""
+                if not _is_transient(e):
+                    self._tok = ""
                 return None
             params_raw = re.split(r',\s*[A-Za-z][A-Za-z0-9!#$&^_`|~-]*\s+(?=\w+=)',
                                   m.group(1), maxsplit=1)[0]
@@ -893,13 +902,15 @@ class Registry:
                         raise ValueError("invalid bearer token string")
                     tok = cand_tok
             except Exception as e2:
+                transient = _is_transient(e2)
                 log(T(f"  ! token fetch failed: {e2}",
                       f"  ！获取 token 失败：{e2}"))
         except (urllib.error.URLError, TimeoutError, OSError,
                 http.client.HTTPException) as e:
+            transient = _is_transient(e)
             log(T(f"  ! cannot reach {self.host}/v2/ for a token: {e}",
                   f"  ！无法访问 {self.host}/v2/ 获取 token：{e}"))
-        self._tok = tok or ""
+        self._tok = None if transient else tok or ""
         return tok or None
 
     @staticmethod
