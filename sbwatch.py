@@ -3663,6 +3663,14 @@ def split_bilingual(s: str) -> tuple[str, str]:
     return left, right
 
 
+def _error_halves(e) -> tuple[str, str]:
+    """(en, zh) of an exception quoted inside another bilingual message."""
+    msg = e.code if isinstance(e, SystemExit) else e
+    if isinstance(msg, BiText):
+        return msg.en, msg.zh
+    return str(msg), str(msg)
+
+
 def _why_for_lang(w: str, lang: str) -> str:
     """Render one classify_change() `why` entry in a single language."""
     s = str(w)
@@ -4698,9 +4706,10 @@ def list_tags(reg: Registry, max_pages: int = TAG_LIST_MAX_PAGES) -> list:
                 if attempt == TAG_LIST_RETRIES - 1:
                     # silent truncation here would quietly shorten the build history
                     # and can make `check` pick a wrong baseline, so say so loudly
+                    err_en, err_zh = _error_halves(e)
                     out.warn(T(f"tag list stopped after {attempt + 1} tries at page "
-                          f"{pages_done + 1} ({e}) - history may be incomplete",
-                          f"tag 列表在第 {pages_done + 1} 页重试 {attempt + 1} 次后中止（{e}）"
+                          f"{pages_done + 1} ({err_en}) - history may be incomplete",
+                          f"tag 列表在第 {pages_done + 1} 页重试 {attempt + 1} 次后中止（{err_zh}）"
                           f"——历史记录可能不完整"))
                 else:
                     time.sleep(1.5 * (attempt + 1))
@@ -5922,12 +5931,13 @@ def cmd_check(args):
             # RegistryError is a SystemExit, so a bare `except Exception` let it
             # through: a registry hiccup in this optional scan ended the whole run
             # instead of falling back the way the note below promises.
-            log(T(f"  ! history scan failed: {clip_text(e, 80)}",
-                  f"  ！历史扫描失败：{clip_text(e, 80, lang='zh')}"))
+            err_en, err_zh = _error_halves(e)
+            log(T(f"  ! history scan failed: {clip_text(err_en, 80)}",
+                  f"  ！历史扫描失败：{clip_text(err_zh, 80, lang='zh')}"))
             hist_warnings.append(T(
-                f"the build history could not be scanned ({clip_text(e, 60)}), so the baseline "
+                f"the build history could not be scanned ({clip_text(err_en, 60)}), so the baseline "
                 f"was chosen from the state file / dated tags only",
-                f"无法扫描构建历史（{clip_text(e, 60, lang='zh')}），"
+                f"无法扫描构建历史（{clip_text(err_zh, 60, lang='zh')}），"
                 f"因此基线只能取自状态文件 / 日期标签"))
 
     ref_a, label_a = args.a, args.a

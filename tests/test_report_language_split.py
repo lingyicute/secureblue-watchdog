@@ -1,6 +1,10 @@
 """Chinese and English halves of the markdown report must not leak into each other."""
+import contextlib
+import http.client
+import io
 import re
 import unittest
+from unittest.mock import patch
 
 from test_sbwatch import S, pkg
 
@@ -32,6 +36,28 @@ class TestReportLanguageSplit(unittest.TestCase):
         self.assertIn("`dnf5`: 安全勘误", zh)
         self.assertNotIn("security erratum 安全勘误", zh)
         self.assertIn("`dnf5`: security erratum", en)
+
+    def test_a_registry_error_quoted_in_a_warning_is_split_by_language(self):
+        class CutShort:
+            headers = {}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, *args):
+                raise http.client.IncompleteRead(b"x")
+
+        with patch.object(S.Registry, "_token", return_value=None), \
+                patch.object(S._OPENER, "open", return_value=CutShort()), \
+                patch.object(S.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
+            warning = S.list_tags(S.Registry("x/y")).warnings[0]
+        en, zh = S.split_bilingual(warning)
+        self.assertIsNone(re.search(r"[\u4e00-\u9fff]", en), en)
+        self.assertIn("failed reading tag list", en)
+        self.assertNotIn("failed reading", zh)
 
 
 if __name__ == "__main__":
