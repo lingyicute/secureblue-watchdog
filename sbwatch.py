@@ -4758,6 +4758,12 @@ def list_tags(reg: Registry, max_pages: int = TAG_LIST_MAX_PAGES) -> list:
     return out
 
 
+class _History(list):
+    """Build records plus whether the signature-tag window cut the walk short."""
+
+    window_cut = False
+
+
 def build_history(reg: Registry, scan: int = 12, days: int = 7,
                   to: str = "latest", warn: list | None = None,
                   cur: dict | None = None) -> list:
@@ -4922,7 +4928,8 @@ def build_history(reg: Registry, scan: int = 12, days: int = 7,
             f"is normal and is not counted here)",
             f"遍历历史时有 {len(probe_failures)} 个构建引用无法解析：{shown}{more}"
             f"——此列表可能不完整（悬空的 .sig 标签是正常的，未计入）"))
-    out = sorted(recs.values(), key=lambda r: _image_order(r["image"]), reverse=True)
+    out = _History(sorted(recs.values(), key=lambda r: _image_order(r["image"]), reverse=True))
+    out.window_cut = len(recs) < scan and len(sig_pool) > sig_window
     for i, r in enumerate(out):
         if i + 1 < len(out):
             prev = out[i + 1]
@@ -6182,7 +6189,8 @@ def cmd_check(args):
             uniq.append(r)
         if uniq:
             # --scan can stop short of the last look: the count is then a floor
-            reached = len(hist) < args.scan or any(
+            # Fewer rows than --scan prove nothing if the tag window ran out first.
+            reached = (len(hist) < args.scan and not getattr(hist, "window_cut", False)) or any(
                 (r.get("platform_digest") or r["digest"]) == state_dig
                 or "" < _image_order(r.get("image") or r) <= seen_ord for r in hist)
             floor_en, floor_zh = ("", "") if reached else ("at least ", "至少 ")

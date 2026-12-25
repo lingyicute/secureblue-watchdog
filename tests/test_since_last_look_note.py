@@ -73,6 +73,25 @@ class TestSinceLastLookNote(unittest.TestCase):
         self.assertIn(NOTE_EN + ": at least 1 build(s)", md)
         self.assertIn("之后还推送了至少 1 次构建", md)
 
+    def test_an_exhausted_tag_window_gives_a_floor(self):
+        rows = S._History(_history_rows()[:2])
+        rows.window_cut = True
+        with patch(__name__ + "._history", side_effect=lambda *a, **k: rows):
+            md = self._report("--scan", "12")
+        self.assertIn(NOTE_EN + ": at least 1 build(s)", md)
+
+    def test_build_history_reports_an_exhausted_tag_window(self):
+        digests = ["%064x" % n for n in range(1, 11)]
+        tags = [f"sha256-{d}.sig" for d in digests]
+        cur = dict(IMAGES[-1], index_digest="sha256:" + digests[-1])
+        other = dict(IMAGES[0], is_index=False)      # platform signatures, not builds
+        with patch.object(S, "list_tags", return_value=tags), \
+                patch.object(S, "resolve", return_value=other):
+            reg = S.Registry("x/y")
+            self.assertFalse(S.build_history(reg, scan=2, days=0, cur=cur).window_cut)
+            tags[:0] = [f"sha256-{n:064x}.sig" for n in range(100, 110)]
+            self.assertTrue(S.build_history(reg, scan=2, days=0, cur=cur).window_cut)
+
     def test_an_explicit_baseline_is_not_called_your_last_image(self):
         md = self._report("--a", IMAGES[1]["digest"])
         self.assertNotIn(NOTE_EN, md)
